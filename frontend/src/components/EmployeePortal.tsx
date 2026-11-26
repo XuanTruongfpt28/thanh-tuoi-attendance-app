@@ -41,6 +41,7 @@ interface EmployeePortalProps {
  * - Cho phép check-in thêm ca / chi nhánh khác trong ngày nếu luân chuyển.
  */
 export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
+  const effectiveEmployeeId = user.employeeId || user.username;
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
   const [monthRecords, setMonthRecords] = useState<AttendanceRecord[]>([]);
   const [branches, setBranches] = useState<Branch[]>(DEFAULT_BRANCHES);
@@ -125,8 +126,8 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
 
   // Tải dữ liệu hôm nay & tháng
   const loadData = useCallback(async () => {
-    if (!user.employeeId) return;
-    const todayRec = await getTodayRecordForEmployee(user.employeeId);
+    if (!effectiveEmployeeId) return;
+    const todayRec = await getTodayRecordForEmployee(effectiveEmployeeId);
     setTodayRecord(todayRec || null);
     if (todayRec?.note) {
       setNoteText(todayRec.note);
@@ -134,9 +135,9 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
     }
 
     const currentMonth = getCurrentDateString().substring(0, 7);
-    const mRecords = await getRecordsForEmployee(user.employeeId, currentMonth);
+    const mRecords = await getRecordsForEmployee(effectiveEmployeeId, currentMonth);
     setMonthRecords(mRecords);
-  }, [user.employeeId]);
+  }, [effectiveEmployeeId]);
 
   useEffect(() => {
     loadData();
@@ -152,7 +153,7 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
 
   // Xử lý Check-in
   const handleCheckIn = async () => {
-    if (!user.employeeId) {
+    if (!effectiveEmployeeId) {
       setFeedback({ type: 'error', message: 'Tài khoản chưa có mã nhân viên. Vui lòng liên hệ quản trị viên để cập nhật.' });
       return;
     }
@@ -178,7 +179,7 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
   // Thực hiện check-in sau khi đã chụp ảnh
   const executeCheckIn = async (photoBase64: string) => {
     const shift = shifts.find((s) => s.id === selectedShiftId);
-    if (!shift || !user.employeeId) return;
+    if (!shift || !effectiveEmployeeId) return;
 
     let finalBranchId = selectedBranchId;
     if (isCustomBranch) {
@@ -206,7 +207,7 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
     setFeedback(null);
     try {
       const record = await checkIn({
-        employeeId: user.employeeId,
+        employeeId: effectiveEmployeeId,
         employeeName: user.name,
         branchId: finalBranchId || user.branchId || DEFAULT_BRANCHES[0].id,
         shift,
@@ -292,7 +293,7 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
             Xin chào, {user.name}
           </h2>
           <div className="mt-1 flex items-center justify-center gap-2 text-xs text-[var(--color-ink-soft)]">
-            <span className="font-semibold text-[var(--color-ink)]">{user.employeeId || 'NV'}</span>
+            <span className="font-semibold text-[var(--color-ink)]">{effectiveEmployeeId || 'NV'}</span>
             <span>·</span>
             <span>{new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit' })}</span>
           </div>
@@ -594,7 +595,7 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
                   Lịch sử điểm danh tháng {getCurrentDateString().substring(0, 7)}
                 </h3>
                 <p className="text-xs text-[var(--color-ink-soft)]">
-                  Nhân viên: {user.name} ({user.employeeId})
+                  Nhân viên: {user.name} ({effectiveEmployeeId})
                 </p>
               </div>
               <button

@@ -97,7 +97,7 @@ export function useAuth() {
   const updateAccount = useCallback(
     async (
       id: string,
-      updates: Partial<Pick<UserAccount, 'name' | 'branchId' | 'position' | 'phone' | 'isActive'>>,
+      updates: Partial<Pick<UserAccount, 'name' | 'branchId' | 'position' | 'phone' | 'isActive' | 'employeeId'>>,
     ) => {
       const updated = await serviceUpdateAccount(id, updates);
       await refreshAccounts();

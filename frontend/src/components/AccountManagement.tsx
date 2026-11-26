@@ -33,7 +33,7 @@ interface AccountManagementProps {
   }) => Promise<unknown>;
   onUpdateAccount: (
     id: string,
-    updates: Partial<Pick<UserAccount, 'name' | 'branchId' | 'position' | 'phone' | 'isActive'>>,
+    updates: Partial<Pick<UserAccount, 'name' | 'branchId' | 'position' | 'phone' | 'isActive' | 'employeeId'>>,
   ) => Promise<unknown>;
   onToggleLock: (id: string) => Promise<unknown>;
   onResetPassword: (id: string, newPass: string) => Promise<unknown>;
@@ -718,12 +718,13 @@ function EditAccountModal({
 }: {
   account: UserAccount;
   onClose: () => void;
-  onSubmit: (updates: Partial<Pick<UserAccount, 'name' | 'branchId' | 'position' | 'phone' | 'isActive'>>) => Promise<void>;
+  onSubmit: (updates: Partial<Pick<UserAccount, 'name' | 'branchId' | 'position' | 'phone' | 'isActive' | 'employeeId'>>) => Promise<void>;
 }) {
   const [name, setName] = useState(account.name);
   const [branchId, setBranchId] = useState(account.branchId || DEFAULT_BRANCHES[0]?.id || '');
   const [position, setPosition] = useState(account.position || '');
   const [phone, setPhone] = useState(account.phone || '');
+  const [employeeId, setEmployeeId] = useState(account.employeeId || account.username || '');
   const [isActive, setIsActive] = useState(account.isActive);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -735,6 +736,7 @@ function EditAccountModal({
       branchId,
       position: position.trim(),
       phone: phone.trim() || undefined,
+      employeeId: employeeId.trim() || account.employeeId || account.username,
       isActive,
     });
   };
@@ -814,6 +816,24 @@ function EditAccountModal({
               className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-ink)] outline-none focus:border-[var(--color-primary)]"
             />
           </div>
+
+          {account.role !== 'admin' && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-ink)]">
+                Mã nhân viên (đồng bộ chấm công)
+              </label>
+              <input
+                type="text"
+                value={employeeId}
+                onChange={(e) => setEmployeeId(e.target.value)}
+                placeholder="VD: test hoặc NV001"
+                className="w-full font-mono rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-ink)] outline-none focus:border-[var(--color-primary)]"
+              />
+              <p className="mt-1 text-[11px] text-[var(--color-ink-soft)]">
+                Mã này dùng để nhận diện và liên kết lịch sử chấm công của nhân viên.
+              </p>
+            </div>
+          )}
 
           {account.role !== 'admin' && (
             <div className="pt-2">

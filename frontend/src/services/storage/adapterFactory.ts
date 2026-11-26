@@ -132,7 +132,16 @@ class LocalStorageAdapter<T = any> implements IStorageAdapter<T> {
     const list = await this.getUserAccounts();
     const index = list.findIndex((u) => u.username === usernameOrId || u.id === usernameOrId);
     if (index < 0) throw new Error('Không tìm thấy tài khoản');
-    const updated = { ...list[index], ...updates };
+    const current = list[index];
+    const effectiveEmployeeId =
+      updates.employeeId !== undefined
+        ? updates.employeeId
+        : (current.employeeId || (current.role === 'employee' ? current.username : undefined));
+    const updated = {
+      ...current,
+      ...updates,
+      employeeId: effectiveEmployeeId,
+    };
     list[index] = updated;
     localStorage.setItem('tt_user_accounts', JSON.stringify(list));
     return updated;
@@ -211,7 +220,7 @@ class SupabaseStorageAdapter<T = any> implements IStorageAdapter<T> {
           username: row.username,
           password: row.password,
           role: row.role || 'employee',
-          employeeId: row.employee_id || undefined,
+          employeeId: row.employee_id || (row.role === 'employee' ? row.username : undefined),
           name: row.name || row.full_name || row.username,
           branchId: row.branch_id || undefined,
           position: row.position || undefined,
@@ -272,20 +281,26 @@ class SupabaseStorageAdapter<T = any> implements IStorageAdapter<T> {
         };
       case 'user_accounts': {
         const dbObj: any = {};
-        dbObj.id =
-          item.id ||
-          (typeof crypto !== 'undefined' && crypto.randomUUID
-            ? crypto.randomUUID()
-            : `acc_${Date.now()}`);
+        if (item.id !== undefined) {
+          dbObj.id = item.id;
+        } else if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+          dbObj.id = crypto.randomUUID();
+        } else {
+          dbObj.id = `acc_${Date.now()}`;
+        }
         if (item.username !== undefined) dbObj.username = item.username;
         if (item.password !== undefined) dbObj.password = item.password;
-        dbObj.role = item.role || 'employee'; // Bắt buộc có role ('admin' hoặc 'employee')
-        dbObj.employee_id = item.employeeId ? item.employeeId : null;
+        if (item.role !== undefined) dbObj.role = item.role;
+        if (item.employeeId !== undefined) {
+          dbObj.employee_id = item.employeeId ? item.employeeId : null;
+        }
         if (item.name !== undefined) dbObj.name = item.name;
-        dbObj.branch_id = item.branchId ? item.branchId : null;
+        if (item.branchId !== undefined) {
+          dbObj.branch_id = item.branchId ? item.branchId : null;
+        }
         if (item.position !== undefined) dbObj.position = item.position;
         if (item.phone !== undefined) dbObj.phone = item.phone;
-        dbObj.is_active = item.isActive ?? true;
+        if (item.isActive !== undefined) dbObj.is_active = item.isActive;
         return dbObj;
       }
       default:
@@ -481,13 +496,21 @@ class SupabaseStorageAdapter<T = any> implements IStorageAdapter<T> {
     const current = accounts.find((a) => a.username === usernameOrId || a.id === usernameOrId);
     if (!current) throw new Error('Không tìm thấy tài khoản');
 
+    const effectiveEmployeeId =
+      updates.employeeId !== undefined
+        ? updates.employeeId
+        : (current.employeeId || (current.role === 'employee' ? current.username : undefined));
+    const effectiveName = updates.name !== undefined ? updates.name : current.name;
+    const effectiveBranchId = updates.branchId !== undefined ? updates.branchId : current.branchId;
+    const effectivePosition = updates.position !== undefined ? updates.position : current.position;
+
     // Đồng bộ chi nhánh nếu có thay đổi
-    if (updates.branchId) {
+    if (effectiveBranchId) {
       try {
-        const foundBranch = DEFAULT_BRANCHES.find((b) => b.id === updates.branchId);
+        const foundBranch = DEFAULT_BRANCHES.find((b) => b.id === effectiveBranchId);
         await supabase.from('branches').upsert({
-          id: updates.branchId,
-          name: foundBranch?.name || updates.branchId,
+          id: effectiveBranchId,
+          name: foundBranch?.name || effectiveBranchId,
           address: foundBranch?.address || null,
         });
       } catch (bErr) {
@@ -495,21 +518,26 @@ class SupabaseStorageAdapter<T = any> implements IStorageAdapter<T> {
       }
     }
 
-    // Đồng bộ sang bảng employees nếu có mã nhân viên
-    if (updates.employeeId && (updates.name || current.name)) {
+    // Đồng bộ sang bảng employees nếu là nhân viên
+    if (effectiveEmployeeId && effectiveName) {
       try {
         await supabase.from('employees').upsert({
-          id: updates.employeeId,
-          name: updates.name || current.name,
-          branch_id: updates.branchId || current.branchId || 'CN_CHO_MOI',
-          position: updates.position || current.position || null,
+          id: effectiveEmployeeId,
+          name: effectiveName,
+          branch_id: effectiveBranchId || 'CN_CHO_MOI',
+          position: effectivePosition || null,
         });
       } catch (err) {
         console.warn('Không thể đồng bộ bảng employees khi update:', err);
       }
     }
 
-    const payload = this.mapRowToDb({ ...updates });
+    const fullUpdated = {
+      ...current,
+      ...updates,
+      employeeId: effectiveEmployeeId,
+    };
+    const payload = this.mapRowToDb(fullUpdated);
     delete payload.id; // Không thay đổi primary key
 
     const { data, error } = await supabase
