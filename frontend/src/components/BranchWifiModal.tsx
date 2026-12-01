@@ -106,7 +106,7 @@ export function BranchWifiModal({ isOpen, onClose }: BranchWifiModalProps) {
                 Cài đặt IP WiFi các chi nhánh
               </h2>
               <p className="text-xs text-[var(--color-ink-soft)]">
-                Chặn 4G & WiFi lạ — Chỉ cho phép nhân viên check-in/out tại đúng WiFi cửa hàng
+                Chặn 4G & WiFi lạ — Chỉ cần kết nối đúng WiFi của cửa hàng bất kỳ là có thể check-in / check-out
               </p>
             </div>
           </div>

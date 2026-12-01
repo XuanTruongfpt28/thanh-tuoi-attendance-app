@@ -61,3 +61,34 @@ export async function isIpAllowed(allowedIps?: string[]): Promise<{
   const allowed = allowedIps.includes(currentIp);
   return { allowed, currentIp };
 }
+
+/**
+ * Kiểm tra IP hiện tại có khớp WiFi của BẤT KỲ chi nhánh nào trong hệ thống đã cấu hình hay không.
+ * Dùng cho cả Check-in và Check-out: chỉ cần kết nối đúng WiFi của cửa hàng bất kỳ là hợp lệ.
+ */
+export async function isIpAllowedAcrossBranches(
+  branches: { name: string; allowedIps?: string[] }[],
+): Promise<{
+  allowed: boolean;
+  currentIp: string;
+  matchedBranchNames: string[];
+}> {
+  const configuredBranches = branches.filter(
+    (b) => Array.isArray(b.allowedIps) && b.allowedIps.some((ip) => ip.trim().length > 0),
+  );
+
+  if (configuredBranches.length === 0) {
+    return { allowed: true, currentIp: 'không kiểm tra', matchedBranchNames: [] };
+  }
+
+  const currentIp = await getPublicIp();
+  const matchedBranches = configuredBranches.filter((b) =>
+    (b.allowedIps || []).some((ip) => ip.trim() === currentIp),
+  );
+
+  return {
+    allowed: matchedBranches.length > 0,
+    currentIp,
+    matchedBranchNames: matchedBranches.map((b) => b.name),
+  };
+}

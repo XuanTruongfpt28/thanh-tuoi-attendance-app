@@ -12,6 +12,7 @@ import {
   ArrowLeft,
   Wifi,
   WifiOff,
+  RefreshCw,
 } from 'lucide-react';
 import type { AttendanceRecord, Branch, ShiftConfig, UserAccount } from '../types';
 import { DEFAULT_BRANCHES } from '../constants/branches';
@@ -24,7 +25,7 @@ import {
   updateRecordNote,
 } from '../services/attendanceStorage';
 import { getCurrentDateString, suggestNearestShift } from '../utils/timeUtils';
-import { isIpAllowed, clearIpCache } from '../services/ipService';
+import { isIpAllowedAcrossBranches, clearIpCache } from '../services/ipService';
 import { StatusBadge } from './StatusBadge';
 import { CameraCaptureModal } from './CameraCaptureModal';
 
@@ -63,10 +64,17 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
   // Camera & IP states
   const [showCameraForCheckIn, setShowCameraForCheckIn] = useState(false);
   const [showCameraForCheckOut, setShowCameraForCheckOut] = useState(false);
-  const [ipStatus, setIpStatus] = useState<{ checked: boolean; allowed: boolean; currentIp: string }>({
+  const [isCheckingIp, setIsCheckingIp] = useState(false);
+  const [ipStatus, setIpStatus] = useState<{
+    checked: boolean;
+    allowed: boolean;
+    currentIp: string;
+    matchedBranchNames: string[];
+  }>({
     checked: false,
     allowed: false,
     currentIp: '',
+    matchedBranchNames: [],
   });
 
   // Nạp danh sách chi nhánh
@@ -79,24 +87,58 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
     loadBranches();
   }, [loadBranches]);
 
-  // Kiểm tra IP khi chi nhánh thay đổi
-  const checkIpForBranch = useCallback(async (branchId: string, branchList: Branch[]) => {
-    const branch = branchList.find((b) => b.id === branchId);
+  // Kiểm tra IP WiFi theo toàn bộ các chi nhánh của cửa hàng (dùng chung cho cả Check-in và Check-out)
+  const checkStoreWifiIp = useCallback(async (branchList: Branch[]) => {
+    setIsCheckingIp(true);
     try {
       clearIpCache(); // Luôn check IP mới nhất
-      const result = await isIpAllowed(branch?.allowedIps);
-      setIpStatus({ checked: true, allowed: result.allowed, currentIp: result.currentIp });
+      const result = await isIpAllowedAcrossBranches(branchList);
+      const nextStatus = {
+        checked: true,
+        allowed: result.allowed,
+        currentIp: result.currentIp,
+        matchedBranchNames: result.matchedBranchNames,
+      };
+      setIpStatus(nextStatus);
+      return nextStatus;
     } catch {
       // Không lấy được IP → chặn luôn (an toàn)
-      setIpStatus({ checked: true, allowed: false, currentIp: 'không xác định' });
+      const fallbackStatus = {
+        checked: true,
+        allowed: false,
+        currentIp: 'không xác định',
+        matchedBranchNames: [],
+      };
+      setIpStatus(fallbackStatus);
+      return fallbackStatus;
+    } finally {
+      setIsCheckingIp(false);
     }
   }, []);
 
   useEffect(() => {
-    if (branches.length > 0 && selectedBranchId) {
-      checkIpForBranch(selectedBranchId, branches);
+    if (branches.length > 0) {
+      checkStoreWifiIp(branches);
     }
-  }, [selectedBranchId, branches, checkIpForBranch]);
+  }, [branches, checkStoreWifiIp]);
+
+  // Tự kiểm tra lại WiFi khi nhân viên quay lại tab hoặc đổi kết nối mạng
+  useEffect(() => {
+    if (branches.length === 0) return;
+    const handleRevalidate = () => {
+      if (document.visibilityState === 'visible') {
+        checkStoreWifiIp(branches);
+      }
+    };
+    window.addEventListener('focus', handleRevalidate);
+    window.addEventListener('online', handleRevalidate);
+    document.addEventListener('visibilitychange', handleRevalidate);
+    return () => {
+      window.removeEventListener('focus', handleRevalidate);
+      window.removeEventListener('online', handleRevalidate);
+      document.removeEventListener('visibilitychange', handleRevalidate);
+    };
+  }, [branches, checkStoreWifiIp]);
 
   // Map tên chi nhánh
   const branchMap = useMemo(() => {
@@ -163,11 +205,12 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
       return;
     }
 
-    // Kiểm tra IP WiFi trước
-    if (!ipStatus.allowed) {
+    // Kiểm tra IP WiFi trực tiếp trước khi mở camera (chỉ cần đúng WiFi của cửa hàng bất kỳ)
+    const latestIpStatus = await checkStoreWifiIp(branches);
+    if (!latestIpStatus.allowed) {
       setFeedback({
         type: 'error',
-        message: `Bạn không thể check-in từ mạng hiện tại (IP: ${ipStatus.currentIp}). Vui lòng kết nối WiFi nội bộ chi nhánh.`,
+        message: `Bạn không thể check-in từ mạng hiện tại (IP: ${latestIpStatus.currentIp}). Vui lòng kết nối WiFi của cửa hàng.`,
       });
       return;
     }
@@ -235,11 +278,12 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
       return;
     }
 
-    // Kiểm tra IP WiFi trước
-    if (!ipStatus.allowed) {
+    // Kiểm tra IP WiFi trực tiếp trước khi mở camera (chỉ cần đúng WiFi của cửa hàng bất kỳ)
+    const latestIpStatus = await checkStoreWifiIp(branches);
+    if (!latestIpStatus.allowed) {
       setFeedback({
         type: 'error',
-        message: `Bạn không thể check-out từ mạng hiện tại (IP: ${ipStatus.currentIp}). Vui lòng kết nối WiFi nội bộ chi nhánh.`,
+        message: `Bạn không thể check-out từ mạng hiện tại (IP: ${latestIpStatus.currentIp}). Vui lòng kết nối WiFi của cửa hàng.`,
       });
       return;
     }
@@ -327,23 +371,42 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
         {/* Trạng thái WiFi / IP */}
         {ipStatus.checked && (
           <div
-            className={`mt-3 flex items-center gap-2 rounded-2xl p-3 text-xs font-medium ${
+            className={`mt-3 flex items-center justify-between gap-2 rounded-2xl p-3 text-xs font-medium ${
               ipStatus.allowed
                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                 : 'bg-red-50 text-red-700 border border-red-200'
             }`}
           >
-            {ipStatus.allowed ? (
-              <>
-                <Wifi size={15} className="shrink-0" />
-                <span>✅ WiFi chi nhánh hợp lệ ({ipStatus.currentIp})</span>
-              </>
-            ) : (
-              <>
-                <WifiOff size={15} className="shrink-0" />
-                <span>🚫 Mạng không hợp lệ (IP: {ipStatus.currentIp}). Chỉ được check-in/out khi kết nối WiFi nội bộ chi nhánh.</span>
-              </>
-            )}
+            <div className="flex items-center gap-2">
+              {ipStatus.allowed ? (
+                <>
+                  <Wifi size={15} className="shrink-0" />
+                  <span>
+                    ✅ WiFi cửa hàng hợp lệ ({ipStatus.currentIp}
+                    {ipStatus.matchedBranchNames.length > 0
+                      ? ` · ${ipStatus.matchedBranchNames.join(', ')}`
+                      : ''}
+                    )
+                  </span>
+                </>
+              ) : (
+                <>
+                  <WifiOff size={15} className="shrink-0" />
+                  <span>
+                    🚫 Mạng không hợp lệ (IP: {ipStatus.currentIp}). Chỉ được check-in/out khi kết nối WiFi của cửa hàng.
+                  </span>
+                </>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => checkStoreWifiIp(branches)}
+              disabled={isCheckingIp}
+              title="Kiểm tra lại kết nối WiFi"
+              className="shrink-0 rounded-lg p-1.5 hover:bg-black/5 disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw size={14} className={isCheckingIp ? 'animate-spin' : ''} />
+            </button>
           </div>
         )}
 
