@@ -4,7 +4,16 @@
  * Tổng hợp dữ liệu chấm công thành báo cáo theo tháng cho từng nhân
  * viên, và xuất ra file CSV (mở được trực tiếp bằng Excel).
  */
-import type { AttendanceRecord, Employee, MonthlyEmployeeReport } from '../types';
+import type {
+  AttendanceRecord,
+  Branch,
+  CheckInStatus,
+  CheckOutStatus,
+  Employee,
+  MonthlyEmployeeReport,
+  ShiftConfig,
+} from '../types';
+import { DEFAULT_BRANCHES } from '../constants/branches';
 import { calculateWorkedHours } from '../utils/timeUtils';
 import { getAllAttendanceRecords } from './attendanceStorage';
 
@@ -17,6 +26,20 @@ function countBusinessDaysInMonth(year: number, month: number, upToDay: number):
     if (dayOfWeek !== 0) count += 1; // giả định làm việc từ Thứ 2 - Thứ 7
   }
   return count;
+}
+
+function formatCheckInStatusLabel(status?: CheckInStatus): string {
+  if (status === 'on_time') return 'Đúng giờ';
+  if (status === 'late') return 'Đi muộn';
+  return '';
+}
+
+function formatCheckOutStatusLabel(status?: CheckOutStatus, checkOutTime?: string): string {
+  if (!checkOutTime) return 'Đang có mặt';
+  if (status === 'on_time') return 'Đúng giờ';
+  if (status === 'early_leave') return 'Về sớm';
+  if (status === 'overtime') return 'Tăng ca';
+  return '';
 }
 
 /**
@@ -38,8 +61,9 @@ export async function buildMonthlyReport(
   const businessDaysSoFar = countBusinessDaysInMonth(year, month, upToDay);
 
   return employees.map((employee) => {
+    const empKey = (employee.id || '').toLowerCase().trim();
     const employeeRecords: AttendanceRecord[] = recordsInMonth.filter(
-      (r) => r.employeeId === employee.id,
+      (r) => (r.employeeId || '').toLowerCase().trim() === empKey,
     );
 
     const totalWorkedHours = employeeRecords.reduce(
@@ -87,7 +111,13 @@ function toCsvContent(headers: string[], rows: (string | number)[][]): string {
 }
 
 /** Kích hoạt tải file CSV báo cáo tổng hợp tháng xuống máy người dùng. */
-export function exportMonthlyReportToCsv(report: MonthlyEmployeeReport[], year: number, month: number): void {
+export function exportMonthlyReportToCsv(
+  report: MonthlyEmployeeReport[],
+  year: number,
+  month: number,
+  branches: Branch[] = DEFAULT_BRANCHES,
+): void {
+  const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
   const headers = [
     'Mã NV',
     'Họ tên',
@@ -102,7 +132,7 @@ export function exportMonthlyReportToCsv(report: MonthlyEmployeeReport[], year: 
   const rows = report.map((r) => [
     r.employeeId,
     r.employeeName,
-    r.branchId,
+    branchNameById.get(r.branchId) ?? r.branchId,
     r.totalWorkedHours,
     r.totalLateCount,
     r.totalLateMinutes,
@@ -124,11 +154,21 @@ export function exportMonthlyReportToCsv(report: MonthlyEmployeeReport[], year: 
 }
 
 /** Xuất nhanh bảng chấm công của một ngày/chi nhánh cụ thể ra CSV (dùng ngay trên Admin Board). */
-export function exportDailyAttendanceToCsv(records: AttendanceRecord[], date: string): void {
+export function exportDailyAttendanceToCsv(
+  records: AttendanceRecord[],
+  date: string,
+  options?: { branches?: Branch[]; shifts?: ShiftConfig[] },
+): void {
+  const branches = options?.branches ?? DEFAULT_BRANCHES;
+  const shifts = options?.shifts ?? [];
+  const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
+  const shiftNameById = new Map(shifts.map((s) => [s.id, s.name]));
+
   const headers = [
     'Mã NV',
     'Họ tên',
     'Chi nhánh',
+    'Ca làm việc',
     'Giờ vào',
     'Trạng thái vào',
     'Phút trễ',
@@ -141,12 +181,13 @@ export function exportDailyAttendanceToCsv(records: AttendanceRecord[], date: st
   const rows = records.map((r) => [
     r.employeeId,
     r.employeeName,
-    r.branchId,
+    branchNameById.get(r.branchId) ?? r.branchId,
+    shiftNameById.get(r.shiftId) ?? r.shiftId,
     r.checkInTime ?? '',
-    r.checkInStatus ?? '',
+    formatCheckInStatusLabel(r.checkInStatus),
     r.lateMinutes ?? 0,
     r.checkOutTime ?? '',
-    r.checkOutStatus ?? '',
+    formatCheckOutStatusLabel(r.checkOutStatus, r.checkOutTime),
     r.earlyLeaveMinutes ?? 0,
     r.overtimeMinutes ?? 0,
     r.note ?? '',

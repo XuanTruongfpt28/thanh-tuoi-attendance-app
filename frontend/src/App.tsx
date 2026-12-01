@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import type { Branch } from './types';
+import { DEFAULT_BRANCHES } from './constants/branches';
 import { Header, type AppTab } from './components/Header';
 import { BranchDateFilter } from './components/BranchDateFilter';
 import { StatsCard } from './components/StatsCard';
@@ -46,6 +48,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('admin-attendance');
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
   const [isChangePassOpen, setIsChangePassOpen] = useState(false);
+  const [branches, setBranches] = useState<Branch[]>(DEFAULT_BRANCHES);
 
   const { shifts, addShift, editShift, removeShift } = useShifts();
   const {
@@ -59,11 +62,14 @@ export default function App() {
     records,
     stats,
     setNote,
+    updateRecord,
+    removeRecord,
+    addManualRecord,
   } = useAttendance(shifts, accounts);
 
   // Tự động đảm bảo chi nhánh, dọn dẹp nhân viên demo và dọn dẹp ảnh cũ > 90 ngày
   useEffect(() => {
-    getBranches();
+    getBranches().then(setBranches);
     cleanUpDemoEmployees();
     cleanUpOldPhotos(90);
   }, []);
@@ -159,6 +165,8 @@ export default function App() {
             <ExportPanel
               records={records}
               employeesInScope={employeesInScope}
+              branches={branches}
+              shifts={shifts}
               selectedDate={selectedDate}
               onOpenShiftConfig={() => setIsShiftModalOpen(true)}
             />
@@ -166,9 +174,15 @@ export default function App() {
             <AttendanceTable
               records={records}
               shifts={shifts}
+              branches={branches}
+              employeesInScope={employeesInScope}
+              selectedDate={selectedDate}
               searchTerm={searchTerm}
               onSearchChange={setSearchTerm}
               onNoteChange={setNote}
+              onUpdateRecord={updateRecord}
+              onDeleteRecord={removeRecord}
+              onAddManualRecord={addManualRecord}
             />
           </section>
         )}

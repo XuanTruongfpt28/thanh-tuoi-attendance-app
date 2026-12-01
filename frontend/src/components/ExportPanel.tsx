@@ -1,17 +1,26 @@
 import { useState } from 'react';
 import { Download, Settings2 } from 'lucide-react';
-import type { AttendanceRecord, Employee } from '../types';
+import type { AttendanceRecord, Branch, Employee, ShiftConfig } from '../types';
 import { buildMonthlyReport, exportDailyAttendanceToCsv, exportMonthlyReportToCsv } from '../services/reportService';
 
 interface ExportPanelProps {
   records: AttendanceRecord[];
   employeesInScope: Employee[];
+  branches?: Branch[];
+  shifts?: ShiftConfig[];
   selectedDate: string;
   onOpenShiftConfig: () => void;
 }
 
 /** Cụm nút: mở cấu hình ca + xuất báo cáo CSV (theo ngày hoặc theo tháng). */
-export function ExportPanel({ records, employeesInScope, selectedDate, onOpenShiftConfig }: ExportPanelProps) {
+export function ExportPanel({
+  records,
+  employeesInScope,
+  branches,
+  shifts,
+  selectedDate,
+  onOpenShiftConfig,
+}: ExportPanelProps) {
   const [isExportingMonthly, setIsExportingMonthly] = useState(false);
 
   const handleExportMonthly = async () => {
@@ -19,7 +28,7 @@ export function ExportPanel({ records, employeesInScope, selectedDate, onOpenShi
     try {
       const [year, month] = selectedDate.split('-').map(Number);
       const report = await buildMonthlyReport(employeesInScope, year, month);
-      exportMonthlyReportToCsv(report, year, month);
+      exportMonthlyReportToCsv(report, year, month, branches);
     } finally {
       setIsExportingMonthly(false);
     }
@@ -37,7 +46,7 @@ export function ExportPanel({ records, employeesInScope, selectedDate, onOpenShi
       </button>
       <button
         type="button"
-        onClick={() => exportDailyAttendanceToCsv(records, selectedDate)}
+        onClick={() => exportDailyAttendanceToCsv(records, selectedDate, { branches, shifts })}
         className="flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2 text-sm font-medium text-[var(--color-ink)] hover:border-[var(--color-primary)]"
       >
         <Download size={16} />

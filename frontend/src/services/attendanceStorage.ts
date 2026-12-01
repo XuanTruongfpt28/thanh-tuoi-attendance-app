@@ -177,9 +177,199 @@ export async function checkOut(params: {
 
 /** Cập nhật ghi chú lý do cho một bản ghi chấm công (đi trễ có phép, nghỉ ốm...). */
 export async function updateRecordNote(recordId: string, note: string): Promise<void> {
+  if (storageMode === 'supabase') {
+    const { error } = await supabase
+      .from('attendance_records')
+      .update({ note: note || null })
+      .eq('id', recordId);
+    if (error) {
+      console.error('Lỗi cập nhật ghi chú chấm công:', error.message);
+      throw new Error(error.message);
+    }
+    return;
+  }
+
   const all = await adapter.getAll();
   const updated = all.map((record) => (record.id === recordId ? { ...record, note } : record));
   await adapter.saveAll(updated);
+}
+
+/**
+ * Cập nhật thông tin & trạng thái bản ghi chấm công (dành cho Admin chỉnh sửa).
+ * Hỗ trợ chỉnh chi nhánh, ca làm việc, giờ vào/ra, trạng thái vào/ra, số phút và ghi chú.
+ */
+export async function updateAttendanceRecord(
+  recordId: string,
+  updates: Partial<AttendanceRecord>,
+): Promise<AttendanceRecord> {
+  if (storageMode === 'supabase') {
+    // Đảm bảo branch & shift tồn tại trong Supabase nếu có thay đổi
+    if (updates.branchId) {
+      const foundBranch = DEFAULT_BRANCHES.find((b) => b.id === updates.branchId);
+      await supabase.from('branches').upsert({
+        id: updates.branchId,
+        name: foundBranch?.name || updates.branchId,
+        address: foundBranch?.address || null,
+      });
+    }
+
+    const dbPayload: Record<string, any> = {};
+    if ('branchId' in updates && updates.branchId !== undefined) dbPayload.branch_id = updates.branchId;
+    if ('shiftId' in updates && updates.shiftId !== undefined) dbPayload.shift_id = updates.shiftId;
+    if ('date' in updates && updates.date !== undefined) dbPayload.date = updates.date;
+    if ('checkInTime' in updates) dbPayload.check_in_time = updates.checkInTime || null;
+    if ('checkOutTime' in updates) dbPayload.check_out_time = updates.checkOutTime || null;
+    if ('checkInStatus' in updates) dbPayload.check_in_status = updates.checkInStatus || null;
+    if ('lateMinutes' in updates) dbPayload.late_minutes = updates.lateMinutes ?? 0;
+    if ('checkOutStatus' in updates) dbPayload.check_out_status = updates.checkOutStatus || null;
+    if ('earlyLeaveMinutes' in updates) dbPayload.early_leave_minutes = updates.earlyLeaveMinutes ?? 0;
+    if ('overtimeMinutes' in updates) dbPayload.overtime_minutes = updates.overtimeMinutes ?? 0;
+    if ('note' in updates) dbPayload.note = updates.note || null;
+
+    const { data, error } = await supabase
+      .from('attendance_records')
+      .update(dbPayload)
+      .eq('id', recordId)
+      .select('*')
+      .single();
+
+    if (error) {
+      console.error('Lỗi cập nhật bản ghi chấm công trên Supabase:', error.message);
+      throw new Error(error.message);
+    }
+
+    const mapped: AttendanceRecord = {
+      id: data.id,
+      employeeId: data.employee_id,
+      employeeName: data.employee_name,
+      branchId: data.branch_id,
+      shiftId: data.shift_id,
+      date: data.date,
+      checkInTime: data.check_in_time ?? undefined,
+      checkOutTime: data.check_out_time ?? undefined,
+      checkInStatus: data.check_in_status ?? undefined,
+      lateMinutes: data.late_minutes ?? 0,
+      checkOutStatus: data.check_out_status ?? undefined,
+      earlyLeaveMinutes: data.early_leave_minutes ?? 0,
+      overtimeMinutes: data.overtime_minutes ?? 0,
+      note: data.note ?? undefined,
+      checkInPhoto: data.check_in_photo ?? undefined,
+      checkOutPhoto: data.check_out_photo ?? undefined,
+    };
+
+    // Đồng bộ fallback localStorage nếu có
+    const fallbackRaw = localStorage.getItem('tt_fallback_attendance_records');
+    if (fallbackRaw) {
+      try {
+        const parsed = JSON.parse(fallbackRaw);
+        if (Array.isArray(parsed)) {
+          localStorage.setItem(
+            'tt_fallback_attendance_records',
+            JSON.stringify(parsed.map((item: any) => (item.id === recordId ? { ...item, ...updates } : item))),
+          );
+        }
+      } catch {}
+    }
+
+    return mapped;
+  }
+
+  const all = await adapter.getAll();
+  let updatedRecord: AttendanceRecord | undefined;
+  const updatedList = all.map((record) => {
+    if (record.id !== recordId) return record;
+    updatedRecord = { ...record, ...updates };
+    return updatedRecord;
+  });
+
+  if (!updatedRecord) {
+    throw new Error(`Không tìm thấy bản ghi chấm công với id "${recordId}".`);
+  }
+
+  await adapter.saveAll(updatedList);
+  return updatedRecord;
+}
+
+/** Xoá một bản ghi chấm công (dành cho Admin xử lý bản ghi trùng/nhầm). */
+export async function deleteAttendanceRecord(recordId: string): Promise<void> {
+  await adapter.removeItem(recordId);
+}
+
+/** Tạo bản ghi chấm công thủ công bởi Admin (chấm công bù / thêm mới). */
+export async function createManualAttendanceRecord(params: {
+  employeeId: string;
+  employeeName: string;
+  branchId: string;
+  shift: ShiftConfig;
+  date: string;
+  checkInTime?: string;
+  checkOutTime?: string;
+  checkInStatus?: AttendanceRecord['checkInStatus'];
+  lateMinutes?: number;
+  checkOutStatus?: AttendanceRecord['checkOutStatus'];
+  earlyLeaveMinutes?: number;
+  overtimeMinutes?: number;
+  note?: string;
+}): Promise<AttendanceRecord> {
+  await ensureSupabaseRefsExist({
+    employeeId: params.employeeId,
+    employeeName: params.employeeName,
+    branchId: params.branchId,
+    shift: params.shift,
+  });
+
+  const newRecord: AttendanceRecord = {
+    id: `att_${Date.now()}`,
+    employeeId: params.employeeId,
+    employeeName: params.employeeName,
+    branchId: params.branchId,
+    shiftId: params.shift.id,
+    date: params.date,
+    checkInTime: params.checkInTime || undefined,
+    checkOutTime: params.checkOutTime || undefined,
+    checkInStatus: params.checkInStatus,
+    lateMinutes: params.lateMinutes ?? 0,
+    checkOutStatus: params.checkOutStatus,
+    earlyLeaveMinutes: params.earlyLeaveMinutes ?? 0,
+    overtimeMinutes: params.overtimeMinutes ?? 0,
+    note: params.note || undefined,
+  };
+
+  if (storageMode === 'supabase') {
+    const { data, error } = await supabase
+      .from('attendance_records')
+      .insert({
+        id: newRecord.id,
+        employee_id: newRecord.employeeId,
+        employee_name: newRecord.employeeName,
+        branch_id: newRecord.branchId,
+        shift_id: newRecord.shiftId,
+        date: newRecord.date,
+        check_in_time: newRecord.checkInTime ?? null,
+        check_out_time: newRecord.checkOutTime ?? null,
+        check_in_status: newRecord.checkInStatus ?? null,
+        late_minutes: newRecord.lateMinutes ?? 0,
+        check_out_status: newRecord.checkOutStatus ?? null,
+        early_leave_minutes: newRecord.earlyLeaveMinutes ?? 0,
+        overtime_minutes: newRecord.overtimeMinutes ?? 0,
+        note: newRecord.note ?? null,
+      })
+      .select('*')
+      .single();
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return {
+      ...newRecord,
+      id: data.id,
+    };
+  }
+
+  const all = await adapter.getAll();
+  await adapter.saveAll([...all, newRecord]);
+  return newRecord;
 }
 
 /** Lấy toàn bộ lịch sử chấm công của một nhân viên (tuỳ chọn lọc theo tháng YYYY-MM). */

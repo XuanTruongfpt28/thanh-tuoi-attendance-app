@@ -15,8 +15,11 @@ import { getEmployees } from '../services/employeeService';
 import {
   checkIn as checkInService,
   checkOut as checkOutService,
+  createManualAttendanceRecord,
+  deleteAttendanceRecord,
   findOpenRecordForEmployee,
   getAttendanceRecords,
+  updateAttendanceRecord,
   updateRecordNote,
 } from '../services/attendanceStorage';
 import { getCurrentDateString } from '../utils/timeUtils';
@@ -136,6 +139,32 @@ export function useAttendance(shifts: ShiftConfig[], accounts?: UserAccount[]) {
     [reloadRecords],
   );
 
+  const updateRecord = useCallback(
+    async (recordId: string, updates: Partial<AttendanceRecord>) => {
+      const updated = await updateAttendanceRecord(recordId, updates);
+      await reloadRecords();
+      return updated;
+    },
+    [reloadRecords],
+  );
+
+  const removeRecord = useCallback(
+    async (recordId: string) => {
+      await deleteAttendanceRecord(recordId);
+      await reloadRecords();
+    },
+    [reloadRecords],
+  );
+
+  const addManualRecord = useCallback(
+    async (params: Parameters<typeof createManualAttendanceRecord>[0]) => {
+      const created = await createManualAttendanceRecord(params);
+      await reloadRecords();
+      return created;
+    },
+    [reloadRecords],
+  );
+
   return {
     branchFilter,
     setBranchFilter,
@@ -152,6 +181,9 @@ export function useAttendance(shifts: ShiftConfig[], accounts?: UserAccount[]) {
     doCheckIn,
     doCheckOut,
     setNote,
+    updateRecord,
+    removeRecord,
+    addManualRecord,
     reloadRecords,
   };
 }
