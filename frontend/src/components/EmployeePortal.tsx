@@ -26,6 +26,7 @@ import {
 } from '../services/attendanceStorage';
 import { getCurrentDateString, suggestNearestShift } from '../utils/timeUtils';
 import { isIpAllowedAcrossBranches, clearIpCache } from '../services/ipService';
+import { getCurrentSession } from '../services/authService';
 import { StatusBadge } from './StatusBadge';
 import { CameraCaptureModal } from './CameraCaptureModal';
 
@@ -33,6 +34,7 @@ interface EmployeePortalProps {
   user: UserAccount;
   shifts: ShiftConfig[];
   onOpenChangePassword?: () => void;
+  onLogout?: () => void;
 }
 
 /**
@@ -41,7 +43,7 @@ interface EmployeePortalProps {
  * - Cho phép chọn hoặc nhập thêm chi nhánh mới ngay khi check-in.
  * - Cho phép check-in thêm ca / chi nhánh khác trong ngày nếu luân chuyển.
  */
-export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
+export function EmployeePortal({ user, shifts, onLogout }: EmployeePortalProps) {
   const effectiveEmployeeId = user.employeeId || user.username;
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
   const [monthRecords, setMonthRecords] = useState<AttendanceRecord[]>([]);
@@ -221,6 +223,14 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
 
   // Thực hiện check-in sau khi đã chụp ảnh
   const executeCheckIn = async (photoBase64: string) => {
+    const activeSession = getCurrentSession();
+    if (activeSession && activeSession.id !== user.id) {
+      setFeedback({
+        type: 'error',
+        message: 'Phiên đăng nhập đã thay đổi ở tab khác. Vui lòng tải lại trang và đăng nhập lại đúng tài khoản của bạn.',
+      });
+      return;
+    }
     const shift = shifts.find((s) => s.id === selectedShiftId);
     if (!shift || !effectiveEmployeeId) return;
 
@@ -294,6 +304,14 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
 
   // Thực hiện check-out sau khi đã chụp ảnh
   const executeCheckOut = async (photoBase64: string) => {
+    const activeSession = getCurrentSession();
+    if (activeSession && activeSession.id !== user.id) {
+      setFeedback({
+        type: 'error',
+        message: 'Phiên đăng nhập đã thay đổi ở tab khác. Vui lòng tải lại trang và đăng nhập lại đúng tài khoản của bạn.',
+      });
+      return;
+    }
     if (!todayRecord) return;
     const shift = shifts.find((s) => s.id === todayRecord.shiftId);
     if (!shift) return;
@@ -348,6 +366,18 @@ export function EmployeePortal({ user, shifts }: EmployeePortalProps) {
               {currentClock || '--:--:--'}
             </span>
           </div>
+
+          {onLogout && (
+            <div className="mt-2.5">
+              <button
+                type="button"
+                onClick={onLogout}
+                className="text-[11px] font-medium text-[var(--color-ink-soft)] hover:text-red-600 underline cursor-pointer"
+              >
+                Không phải {user.name}? Đăng xuất để đổi tài khoản
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Thông báo kết quả thao tác */}

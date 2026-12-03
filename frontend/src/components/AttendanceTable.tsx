@@ -364,6 +364,12 @@ export function AttendanceTable({
           onClose={() => setEditingRecord(null)}
           onSubmit={async (updates) => {
             await onUpdateRecord(editingRecord.id, updates);
+            setPhotoCache((prev) => {
+              const next = { ...prev };
+              delete next[`${editingRecord.id}:check_in`];
+              delete next[`${editingRecord.id}:check_out`];
+              return next;
+            });
             setEditingRecord(null);
           }}
           onDelete={
@@ -482,6 +488,7 @@ function EditAttendanceModal({
       if (checkOutMode === 'in_progress') {
         updates.checkOutTime = undefined;
         updates.checkOutStatus = undefined;
+        updates.checkOutPhoto = undefined;
         updates.earlyLeaveMinutes = 0;
         updates.overtimeMinutes = 0;
       } else {

@@ -3,6 +3,58 @@ import type { UserAccount } from '../../types';
 import { DEFAULT_BRANCHES } from '../../constants/branches';
 import { supabase } from '../supabaseClient';
 
+/** Sinh mã NV kế tiếp (vd: NV013) chưa từng trùng trong danh sách tài khoản. */
+function generateNextEmployeeId(accounts: UserAccount[]): string {
+  let maxNum = 0;
+  for (const acc of accounts) {
+    const code = (acc.employeeId || '').trim().toUpperCase();
+    const match = code.match(/^NV(\d+)$/);
+    if (match) {
+      maxNum = Math.max(maxNum, Number(match[1]));
+    }
+  }
+  const used = new Set(
+    accounts
+      .map((a) => (a.employeeId || a.username || '').trim().toLowerCase())
+      .filter(Boolean),
+  );
+  let next = maxNum + 1;
+  while (used.has(`nv${String(next).padStart(3, '0')}`)) {
+    next += 1;
+  }
+  return `NV${String(next).padStart(3, '0')}`;
+}
+
+/** Kiểm tra trùng tên đăng nhập hoặc mã nhân viên để tránh nhảy nhầm dữ liệu chấm công. */
+function validateUniqueAccountFields(
+  accounts: UserAccount[],
+  params: { username?: string; employeeId?: string; excludeId?: string },
+): void {
+  const cleanUser = params.username?.trim().toLowerCase();
+  if (cleanUser) {
+    const dupUser = accounts.find(
+      (a) => a.id !== params.excludeId && a.username.trim().toLowerCase() === cleanUser,
+    );
+    if (dupUser) {
+      throw new Error(`Tên đăng nhập "${params.username}" đã tồn tại (${dupUser.name}).`);
+    }
+  }
+
+  const cleanEmpId = params.employeeId?.trim().toLowerCase();
+  if (cleanEmpId) {
+    const dupEmp = accounts.find(
+      (a) =>
+        a.id !== params.excludeId &&
+        (a.employeeId || '').trim().toLowerCase() === cleanEmpId,
+    );
+    if (dupEmp) {
+      throw new Error(
+        `Mã nhân viên "${params.employeeId}" đã được gán cho tài khoản ${dupEmp.name} (${dupEmp.username}). Vui lòng chọn mã khác để tránh nhầm dữ liệu chấm công.`,
+      );
+    }
+  }
+}
+
 class LocalStorageAdapter<T = any> implements IStorageAdapter<T> {
   private storageKey: string;
   private defaultData: any;
@@ -92,13 +144,22 @@ class LocalStorageAdapter<T = any> implements IStorageAdapter<T> {
 
   async createUserAccount(account: Partial<UserAccount>): Promise<UserAccount> {
     const list = await this.getUserAccounts();
+    const role = account.role || 'employee';
+    const resolvedEmployeeId =
+      role === 'employee'
+        ? account.employeeId?.trim() || generateNextEmployeeId(list)
+        : account.employeeId?.trim() || '';
+    validateUniqueAccountFields(list, {
+      username: account.username,
+      employeeId: resolvedEmployeeId || undefined,
+    });
     const newAcc: UserAccount = {
       id: account.id || `acc_${Date.now()}`,
       username: account.username || `user_${Date.now()}`,
       name: account.name || account.username || '',
       password: (account as any).password || '123456',
-      role: account.role || 'employee',
-      employeeId: account.employeeId || '',
+      role,
+      employeeId: resolvedEmployeeId,
       branchId: account.branchId || '',
       position: account.position || '',
       phone: account.phone || '',
@@ -135,8 +196,12 @@ class LocalStorageAdapter<T = any> implements IStorageAdapter<T> {
     const current = list[index];
     const effectiveEmployeeId =
       updates.employeeId !== undefined
-        ? updates.employeeId
+        ? updates.employeeId.trim()
         : (current.employeeId || (current.role === 'employee' ? current.username : undefined));
+    validateUniqueAccountFields(list, {
+      employeeId: effectiveEmployeeId,
+      excludeId: current.id,
+    });
     const updated = {
       ...current,
       ...updates,
@@ -419,6 +484,18 @@ class SupabaseStorageAdapter<T = any> implements IStorageAdapter<T> {
   }
 
   async createUserAccount(accountData: Partial<UserAccount>): Promise<UserAccount> {
+    const existingAccounts = await this.getUserAccounts();
+    const role = accountData.role || 'employee';
+    const resolvedEmployeeId =
+      role === 'employee'
+        ? accountData.employeeId?.trim() || generateNextEmployeeId(existingAccounts)
+        : accountData.employeeId?.trim() || undefined;
+
+    validateUniqueAccountFields(existingAccounts, {
+      username: accountData.username,
+      employeeId: resolvedEmployeeId,
+    });
+
     // 1. Tự động đồng bộ chi nhánh vào bảng branches (check error từ Supabase đúng cách)
     if (accountData.branchId) {
       const foundBranch = DEFAULT_BRANCHES.find((b) => b.id === accountData.branchId);
@@ -434,9 +511,9 @@ class SupabaseStorageAdapter<T = any> implements IStorageAdapter<T> {
     }
 
     // 2. Nếu có mã nhân viên, đồng bộ vào bảng employees trước để tránh lỗi foreign key
-    if (accountData.employeeId && accountData.name) {
+    if (resolvedEmployeeId && accountData.name) {
       const { error: eErr } = await supabase.from('employees').upsert({
-        id: accountData.employeeId,
+        id: resolvedEmployeeId,
         name: accountData.name,
         branch_id: accountData.branchId || 'CN_CHO_MOI',
         position: accountData.position || null,
@@ -449,7 +526,8 @@ class SupabaseStorageAdapter<T = any> implements IStorageAdapter<T> {
 
     const payload = this.mapRowToDb({
       ...accountData,
-      role: accountData.role || 'employee',
+      role,
+      employeeId: resolvedEmployeeId,
       password: (accountData as any).password || '123456',
       isActive: accountData.isActive ?? true,
     });
@@ -498,8 +576,12 @@ class SupabaseStorageAdapter<T = any> implements IStorageAdapter<T> {
 
     const effectiveEmployeeId =
       updates.employeeId !== undefined
-        ? updates.employeeId
+        ? updates.employeeId.trim()
         : (current.employeeId || (current.role === 'employee' ? current.username : undefined));
+    validateUniqueAccountFields(accounts, {
+      employeeId: effectiveEmployeeId,
+      excludeId: current.id,
+    });
     const effectiveName = updates.name !== undefined ? updates.name : current.name;
     const effectiveBranchId = updates.branchId !== undefined ? updates.branchId : current.branchId;
     const effectivePosition = updates.position !== undefined ? updates.position : current.position;

@@ -52,6 +52,17 @@ export function useAuth() {
     refreshAccounts();
   }, [refreshAccounts]);
 
+  // Đồng bộ phiên đăng nhập giữa nhiều tab trên cùng trình duyệt (tránh Tab cũ gửi nhầm sang tài khoản khác)
+  useEffect(() => {
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'tt_session') {
+        refreshAccounts();
+      }
+    };
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, [refreshAccounts]);
+
   const login = useCallback(
     async (username: string, pass: string) => {
       const user = await serviceLogin(username, pass);

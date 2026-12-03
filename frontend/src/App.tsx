@@ -139,9 +139,11 @@ export default function App() {
         {/* Phân hệ 1: Cổng điểm danh cá nhân (Dành cho tài khoản nhân viên con) */}
         {activeTab === 'employee-checkin' && (
           <EmployeePortal
+            key={currentUser.id}
             user={currentUser}
             shifts={shifts}
             onOpenChangePassword={() => setIsChangePassOpen(true)}
+            onLogout={logout}
           />
         )}
 

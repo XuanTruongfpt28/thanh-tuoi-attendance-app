@@ -68,13 +68,24 @@ export async function removeEmployee(employeeId: string): Promise<void> {
   await adapter.saveAll(filtered);
 }
 
-/** Dọn dẹp các bản ghi nhân viên mẫu demo cũ còn tồn đọng trong database */
+/** Dọn dẹp các bản ghi nhân viên mẫu demo cũ còn tồn đọng trong database (không xoá mã đang gắn với tài khoản thật) */
 export async function cleanUpDemoEmployees(): Promise<void> {
   try {
+    const accounts = await getAllAccounts();
+    const activeRealIds = new Set(
+      accounts
+        .filter((a) => a.role === 'employee')
+        .map((a) => (a.employeeId || a.username || '').trim())
+        .filter(Boolean),
+    );
     const all = await adapter.getAll();
-    const hasDemo = all.some((e) => DEMO_EMPLOYEE_IDS.has(e.id));
-    if (hasDemo) {
-      const cleaned = all.filter((e) => !DEMO_EMPLOYEE_IDS.has(e.id));
+    const hasUnusedDemo = all.some(
+      (e) => DEMO_EMPLOYEE_IDS.has(e.id) && !activeRealIds.has(e.id),
+    );
+    if (hasUnusedDemo) {
+      const cleaned = all.filter(
+        (e) => !DEMO_EMPLOYEE_IDS.has(e.id) || activeRealIds.has(e.id),
+      );
       await adapter.saveAll(cleaned);
     }
   } catch (err) {

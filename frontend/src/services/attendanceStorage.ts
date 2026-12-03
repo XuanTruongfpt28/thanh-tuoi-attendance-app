@@ -429,6 +429,8 @@ export async function updateAttendanceRecord(
     if ('earlyLeaveMinutes' in updates) dbPayload.early_leave_minutes = updates.earlyLeaveMinutes ?? 0;
     if ('overtimeMinutes' in updates) dbPayload.overtime_minutes = updates.overtimeMinutes ?? 0;
     if ('note' in updates) dbPayload.note = updates.note || null;
+    if ('checkInPhoto' in updates) dbPayload.check_in_photo = updates.checkInPhoto ?? null;
+    if ('checkOutPhoto' in updates) dbPayload.check_out_photo = updates.checkOutPhoto ?? null;
 
     const { data, error } = await supabase
       .from('attendance_records')
