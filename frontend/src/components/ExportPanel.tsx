@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, Settings2 } from 'lucide-react';
+import { Cloud, Download, Settings2 } from 'lucide-react';
 import type { AttendanceRecord, Branch, Employee, ShiftConfig } from '../types';
 import { buildMonthlyReport, exportDailyAttendanceToCsv, exportMonthlyReportToCsv } from '../services/reportService';
 
@@ -10,9 +10,10 @@ interface ExportPanelProps {
   shifts?: ShiftConfig[];
   selectedDate: string;
   onOpenShiftConfig: () => void;
+  onOpenPhotoStorage?: () => void;
 }
 
-/** Cụm nút: mở cấu hình ca + xuất báo cáo CSV (theo ngày hoặc theo tháng). */
+/** Cụm nút: mở cấu hình ca + lưu trữ ảnh + xuất báo cáo CSV (theo ngày hoặc theo tháng). */
 export function ExportPanel({
   records,
   employeesInScope,
@@ -20,6 +21,7 @@ export function ExportPanel({
   shifts,
   selectedDate,
   onOpenShiftConfig,
+  onOpenPhotoStorage,
 }: ExportPanelProps) {
   const [isExportingMonthly, setIsExportingMonthly] = useState(false);
 
@@ -44,6 +46,16 @@ export function ExportPanel({
         <Settings2 size={16} />
         Cấu hình ca làm việc
       </button>
+      {onOpenPhotoStorage && (
+        <button
+          type="button"
+          onClick={onOpenPhotoStorage}
+          className="flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2 text-sm font-medium text-[var(--color-ink)] hover:border-[var(--color-primary)]"
+        >
+          <Cloud size={16} />
+          Lưu trữ ảnh (Cloudinary)
+        </button>
+      )}
       <button
         type="button"
         onClick={() => exportDailyAttendanceToCsv(records, selectedDate, { branches, shifts })}

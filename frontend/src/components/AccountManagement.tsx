@@ -125,11 +125,10 @@ export function AccountManagement({
       {/* Toast Notification */}
       {notification && (
         <div
-          className={`fixed top-4 right-4 z-50 flex items-center gap-2 rounded-xl p-4 shadow-xl text-sm font-medium transition-all ${
-            notification.type === 'success'
-              ? 'bg-emerald-600 text-white'
-              : 'bg-red-600 text-white'
-          }`}
+          className={`fixed top-4 right-4 z-50 flex items-center gap-2 rounded-xl p-4 shadow-xl text-sm font-medium transition-all ${notification.type === 'success'
+            ? 'bg-emerald-600 text-white'
+            : 'bg-red-600 text-white'
+            }`}
         >
           {notification.type === 'success' ? <CheckCircle size={18} /> : <AlertTriangle size={18} />}
           <span>{notification.message}</span>
@@ -278,21 +277,19 @@ export function AccountManagement({
                   return (
                     <tr
                       key={acc.id}
-                      className={`transition-colors hover:bg-[var(--color-bg)]/40 ${
-                        !acc.isActive ? 'bg-red-50/30' : ''
-                      }`}
+                      className={`transition-colors hover:bg-[var(--color-bg)]/40 ${!acc.isActive ? 'bg-red-50/30' : ''
+                        }`}
                     >
                       {/* Nhân viên Info */}
                       <td className="py-3.5 pl-5 pr-3">
                         <div className="flex items-center gap-2.5">
                           <div
-                            className={`flex h-8 w-8 items-center justify-center rounded-xl font-bold text-xs ${
-                              isMainAdmin
-                                ? 'bg-amber-100 text-amber-800'
-                                : acc.isActive
+                            className={`flex h-8 w-8 items-center justify-center rounded-xl font-bold text-xs ${isMainAdmin
+                              ? 'bg-amber-100 text-amber-800'
+                              : acc.isActive
                                 ? 'bg-[var(--color-primary)]/10 text-[var(--color-primary-dark)]'
                                 : 'bg-red-100 text-red-700'
-                            }`}
+                              }`}
                           >
                             {acc.name.charAt(0).toUpperCase()}
                           </div>
@@ -349,11 +346,11 @@ export function AccountManagement({
                       <td className="py-3.5 px-3 text-[11px] text-[var(--color-ink-soft)]">
                         {acc.lastLoginAt
                           ? new Date(acc.lastLoginAt).toLocaleString('vi-VN', {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                              day: '2-digit',
-                              month: '2-digit',
-                            })
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            day: '2-digit',
+                            month: '2-digit',
+                          })
                           : 'Chưa đăng nhập'}
                       </td>
 
@@ -366,11 +363,10 @@ export function AccountManagement({
                               type="button"
                               onClick={() => handleToggleLock(acc)}
                               title={acc.isActive ? 'Khoá tài khoản con này' : 'Mở khoá tài khoản'}
-                              className={`rounded-lg p-1.5 transition-colors ${
-                                acc.isActive
-                                  ? 'text-[var(--color-ink-soft)] hover:bg-red-50 hover:text-red-600'
-                                  : 'bg-red-100 text-red-700 hover:bg-emerald-100 hover:text-emerald-700'
-                              }`}
+                              className={`rounded-lg p-1.5 transition-colors ${acc.isActive
+                                ? 'text-[var(--color-ink-soft)] hover:bg-red-50 hover:text-red-600'
+                                : 'bg-red-100 text-red-700 hover:bg-emerald-100 hover:text-emerald-700'
+                                }`}
                             >
                               {acc.isActive ? <Lock size={15} /> : <Unlock size={15} />}
                             </button>

@@ -24,7 +24,11 @@ import {
 } from '../services/attendanceStorage';
 import { getCurrentDateString } from '../utils/timeUtils';
 
-export function useAttendance(shifts: ShiftConfig[], accounts?: UserAccount[]) {
+export function useAttendance(
+  shifts: ShiftConfig[],
+  accounts?: UserAccount[],
+  enabled: boolean = true,
+) {
   const [branchFilter, setBranchFilter] = useState<string>(ALL_BRANCHES_FILTER);
   const [selectedDate, setSelectedDate] = useState<string>(getCurrentDateString());
   const [searchTerm, setSearchTerm] = useState('');
@@ -33,11 +37,16 @@ export function useAttendance(shifts: ShiftConfig[], accounts?: UserAccount[]) {
   const [isLoading, setIsLoading] = useState(true);
 
   const reloadRecords = useCallback(async () => {
+    if (!enabled) {
+      setRecords([]);
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     const data = await getAttendanceRecords({ date: selectedDate, branchId: branchFilter });
     setRecords(data);
     setIsLoading(false);
-  }, [selectedDate, branchFilter]);
+  }, [selectedDate, branchFilter, enabled]);
 
   // Đồng bộ danh sách nhân viên từ danh sách tài khoản thực tế
   useEffect(() => {

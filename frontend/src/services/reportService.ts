@@ -15,7 +15,7 @@ import type {
 } from '../types';
 import { DEFAULT_BRANCHES } from '../constants/branches';
 import { calculateWorkedHours } from '../utils/timeUtils';
-import { getAllAttendanceRecords } from './attendanceStorage';
+import { getAttendanceRecordsByMonth } from './attendanceStorage';
 
 /** Đếm số ngày làm việc thực tế trong tháng (dùng để tính số ngày vắng gần đúng). */
 function countBusinessDaysInMonth(year: number, month: number, upToDay: number): number {
@@ -51,9 +51,7 @@ export async function buildMonthlyReport(
   year: number,
   month: number, // 1-12
 ): Promise<MonthlyEmployeeReport[]> {
-  const allRecords = await getAllAttendanceRecords();
-  const monthPrefix = `${year}-${String(month).padStart(2, '0')}`;
-  const recordsInMonth = allRecords.filter((r) => r.date.startsWith(monthPrefix));
+  const recordsInMonth = await getAttendanceRecordsByMonth(year, month);
 
   const today = new Date();
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() + 1 === month;

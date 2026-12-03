@@ -11,6 +11,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { AccountManagement } from './components/AccountManagement';
 import { EmployeePortal } from './components/EmployeePortal';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
+import { PhotoStorageModal } from './components/PhotoStorageModal';
 import { useShifts } from './hooks/useShifts';
 import { useAttendance } from './hooks/useAttendance';
 import { useAuth } from './hooks/useAuth';
@@ -48,6 +49,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('admin-attendance');
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
   const [isChangePassOpen, setIsChangePassOpen] = useState(false);
+  const [isPhotoStorageOpen, setIsPhotoStorageOpen] = useState(false);
   const [branches, setBranches] = useState<Branch[]>(DEFAULT_BRANCHES);
 
   const { shifts, addShift, editShift, removeShift } = useShifts();
@@ -65,14 +67,19 @@ export default function App() {
     updateRecord,
     removeRecord,
     addManualRecord,
-  } = useAttendance(shifts, accounts);
+  } = useAttendance(shifts, accounts, isAuthenticated && isAdmin);
 
-  // Tự động đảm bảo chi nhánh, dọn dẹp nhân viên demo và dọn dẹp ảnh cũ > 90 ngày
+  // Tự động đảm bảo chi nhánh khi mở app
   useEffect(() => {
     getBranches().then(setBranches);
-    cleanUpDemoEmployees();
-    cleanUpOldPhotos(90);
   }, []);
+
+  // Chỉ chạy dọn dẹp nhân viên demo và ảnh Base64 cũ (>30 ngày) cho tài khoản Admin (tối đa 1 lần/ngày)
+  useEffect(() => {
+    if (!isAdmin) return;
+    cleanUpDemoEmployees();
+    cleanUpOldPhotos(30);
+  }, [isAdmin]);
 
   // Tự động chuyển tab phù hợp khi đăng nhập với vai trò khác nhau
   useEffect(() => {
@@ -169,6 +176,7 @@ export default function App() {
               shifts={shifts}
               selectedDate={selectedDate}
               onOpenShiftConfig={() => setIsShiftModalOpen(true)}
+              onOpenPhotoStorage={() => setIsPhotoStorageOpen(true)}
             />
 
             <AttendanceTable
@@ -196,6 +204,12 @@ export default function App() {
         onAdd={addShift}
         onEdit={editShift}
         onRemove={removeShift}
+      />
+
+      {/* Modal Cấu hình lưu trữ ảnh (Cloudinary) & dọn ảnh cũ Supabase (Admin) */}
+      <PhotoStorageModal
+        isOpen={isPhotoStorageOpen}
+        onClose={() => setIsPhotoStorageOpen(false)}
       />
 
       {/* Modal Đổi mật khẩu cá nhân */}

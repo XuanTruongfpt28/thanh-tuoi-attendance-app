@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, Camera, X, Edit2, Trash2, Plus, Calculator } from 'lucide-react';
+import { Search, Camera, X, Edit2, Trash2, Plus, Calculator, Loader2 } from 'lucide-react';
 import type {
   AttendanceRecord,
   Branch,
@@ -9,6 +9,7 @@ import type {
   ShiftConfig,
 } from '../types';
 import { DEFAULT_BRANCHES } from '../constants/branches';
+import { getRecordPhoto } from '../services/attendanceStorage';
 import {
   calculateCheckInStatus,
   calculateCheckOutStatus,
@@ -81,9 +82,46 @@ export function AttendanceTable({
   onAddManualRecord,
 }: AttendanceTableProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilterValue>('all');
-  const [previewPhoto, setPreviewPhoto] = useState<{ url: string; title: string } | null>(null);
+  const [photoCache, setPhotoCache] = useState<Record<string, string | null>>({});
+  const [previewPhoto, setPreviewPhoto] = useState<{
+    title: string;
+    url: string | null;
+    isLoading: boolean;
+    error?: string;
+  } | null>(null);
   const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+
+  const openPhotoPreview = async (record: AttendanceRecord, type: 'check_in' | 'check_out') => {
+    const timeLabel = type === 'check_in' ? record.checkInTime : record.checkOutTime;
+    const title = `${type === 'check_in' ? 'Ảnh Check-in' : 'Ảnh Check-out'}: ${record.employeeName} (${timeLabel || ''})`;
+    const directPhoto = type === 'check_in' ? record.checkInPhoto : record.checkOutPhoto;
+    const cacheKey = `${record.id}:${type}`;
+
+    if (directPhoto) {
+      setPreviewPhoto({ title, url: directPhoto, isLoading: false });
+      return;
+    }
+
+    if (cacheKey in photoCache) {
+      setPreviewPhoto({ title, url: photoCache[cacheKey], isLoading: false });
+      return;
+    }
+
+    setPreviewPhoto({ title, url: null, isLoading: true });
+    try {
+      const fetched = await getRecordPhoto(record.id, type);
+      setPhotoCache((prev) => ({ ...prev, [cacheKey]: fetched }));
+      setPreviewPhoto({ title, url: fetched, isLoading: false });
+    } catch {
+      setPreviewPhoto({
+        title,
+        url: null,
+        isLoading: false,
+        error: 'Không thể tải ảnh. Vui lòng thử lại.',
+      });
+    }
+  };
 
   const branchNameById = useMemo(
     () => new Map(branches.map((b) => [b.id, b.name])),
@@ -182,15 +220,10 @@ export function AttendanceTable({
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
                     <p className="text-[var(--color-ink)]">{record.checkInTime ?? '—'}</p>
-                    {record.checkInPhoto && (
+                    {(record.checkInPhoto || record.checkInTime) && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setPreviewPhoto({
-                            url: record.checkInPhoto!,
-                            title: `Ảnh Check-in: ${record.employeeName} (${record.checkInTime})`,
-                          })
-                        }
+                        onClick={() => openPhotoPreview(record, 'check_in')}
                         className="inline-flex items-center gap-0.5 rounded-md bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
                         title="Bấm xem ảnh check-in"
                       >
@@ -209,15 +242,10 @@ export function AttendanceTable({
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
                     <p className="text-[var(--color-ink)]">{record.checkOutTime ?? '—'}</p>
-                    {record.checkOutPhoto && (
+                    {(record.checkOutPhoto || record.checkOutTime) && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setPreviewPhoto({
-                            url: record.checkOutPhoto!,
-                            title: `Ảnh Check-out: ${record.employeeName} (${record.checkOutTime})`,
-                          })
-                        }
+                        onClick={() => openPhotoPreview(record, 'check_out')}
                         className="inline-flex items-center gap-0.5 rounded-md bg-blue-50 border border-blue-200 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 hover:bg-blue-100 cursor-pointer"
                         title="Bấm xem ảnh check-out"
                       >
@@ -294,12 +322,24 @@ export function AttendanceTable({
               </button>
             </div>
 
-            <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--color-border)] bg-black">
-              <img
-                src={previewPhoto.url}
-                alt="Ảnh điểm danh"
-                className="h-80 w-full object-cover"
-              />
+            <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--color-border)] bg-zinc-900 flex items-center justify-center h-80">
+              {previewPhoto.isLoading ? (
+                <div className="flex flex-col items-center gap-2 text-xs text-zinc-300">
+                  <Loader2 size={24} className="animate-spin" />
+                  <span>Đang tải ảnh...</span>
+                </div>
+              ) : previewPhoto.url ? (
+                <img
+                  src={previewPhoto.url}
+                  alt="Ảnh điểm danh"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <p className="px-6 text-center text-xs text-zinc-300">
+                  {previewPhoto.error ||
+                    'Lượt chấm công này không có ảnh lưu trữ (chấm công bù hoặc ảnh cũ đã được dọn dẹp).'}
+                </p>
+              )}
             </div>
 
             <div className="mt-4 text-center">
